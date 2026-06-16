@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>極速飆鋒 - 街機賽車</title>
+    <!-- 引入 Tailwind CSS 進行現代化 UI 排版 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Google Fonts 獲得更帥氣的像素與科技風字體 -->
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans TC', 'Orbitron', sans-serif;
+            background-color: #0b0f19;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+        }
+        .retro-font {
+            font-family: 'Orbitron', sans-serif;
+        }
+        /* 隱藏手機長按產生的預覽彈窗 */
+        -webkit-touch-callout: none;
+    </style>
+</head>
+<body class="overflow-hidden w-full h-screen flex flex-col justify-between items-center text-white relative">
+
+    <!-- 主遊戲容器 -->
+    <div class="relative w-full h-full max-w-md mx-auto bg-gray-900 overflow-hidden flex flex-col shadow-2xl border-x border-gray-800">
+        
+        <!-- 頂部 HUD (狀態欄) -->
+        <div class="absolute top-0 left-0 w-full p-4 flex justify-between items-center z-10 bg-gradient-to-b from-black/80 to-transparent pointer-events-none">
+            <!-- 分數與速度 -->
+            <div class="flex flex-col">
+                <span class="text-xs text-cyan-400 uppercase tracking-widest font-bold">SCORE 分數</span>
+                <span id="score-display" class="text-2xl font-black retro-font text-white drop-shadow-[0_2px_4px_rgba(0,191,255,0.5)]">00000</span>
+            </div>
+            <!-- 速度表 -->
+            <div class="flex flex-col items-end">
+                <span class="text-xs text-rose-500 uppercase tracking-widest font-bold">SPEED 時速</span>
+                <div class="flex items-baseline">
+                    <span id="speed-display" class="text-2xl font-black retro-font text-rose-400">0</span>
+                    <span class="text-xs ml-1 text-gray-400">KM/H</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 血量/能量與護盾狀態 -->
+        <div class="absolute top-16 left-0 w-full px-4 flex justify-between items-center z-10 pointer-events-none">
+            <!-- 生命值條 -->
+            <div class="flex items-center space-x-2 bg-black/40 backdrop-blur-sm px-2 py-1 rounded-full border border-white/10">
+                <span class="text-xs text-emerald-400 font-bold">HP</span>
+                <div class="w-24 h-2.5 bg-gray-800 rounded-full overflow-hidden">
+                    <div id="hp-bar" class="h-full bg-emerald-500 transition-all duration-100" style="width: 100%"></div>
+                </div>
+            </div>
+            <!-- 護盾狀態 -->
+            <div id="shield-indicator" class="hidden flex items-center space-x-1 bg-cyan-500/20 backdrop-blur-sm px-2 py-0.5 rounded-full border border-cyan-400 animate-pulse">
+                <svg class="w-3.5 h-3.5 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
+                <span class="text-[10px] text-cyan-400 font-black">SHIELD ACTIVE</span>
+            </div>
+        </div>
+
+        <!-- 遊戲畫布 -->
+        <canvas id="gameCanvas" class="w-full h-full block bg-zinc-800"></canvas>
+
+        <!-- 開始畫面 / 主選單 -->
+        <div id="start-screen" class="absolute inset-0 bg-slate-950/95 flex flex-col justify-between p-6 z-20 transition-opacity duration-300">
+            <div class="my-auto text-center space-y-6">
+                <!-- 遊戲標題 -->
+                <div class="space-y-2">
+                    <h1 class="text-4xl md:text-5xl font-black tracking-tighter text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-indigo-500 to-rose-500 animate-pulse">
+                        極速飆鋒
+                    </h1>
+                    <p class="text-xs text-cyan-400 tracking-widest font-semibold uppercase">NEON HIGHWAY RACER</p>
+                </div>
+
+                <!-- 遊戲說明 -->
+                <div class="bg-slate-900/80 border border-slate-800 p-4 rounded-xl text-left text-xs space-y-3 text-slate-300 max-w-xs mx-auto">
+                    <div class="flex items-center space-x-2">
+                        <span class="bg-cyan-500 text-slate-950 px-1.5 py-0.5 rounded font-bold">方向鍵</span>
+                        <span>左右移動避開其他車輛</span>
+                    </div>
+                    <div class="flex items-center space-x-2">
+                        <span class="bg-yellow-500 text-slate-950 px-1.5 py-0.5 rounded font-bold">金幣 🪙</span>
+                        <span>獲得額外分數加成</span>
+                    </div>
+                    <div class="flex items-center space-x-2">
+                        <span class="bg-cyan-400 text-slate-950 px-1.5 py-0.5 rounded font-bold">藍色 🛡️</span>
+                        <span>獲得短暫無敵護盾</span>
+                    </div>
+                    <div class="flex items-center space-x-2">
+                        <span class="bg-emerald-500 text-slate-950 px-1.5 py-0.5 rounded font-bold">綠色 🔧</span>
+                        <span>修復賽車受損的生命值</span>
+                    </div>
+                </div>
+
+                <!-- 車輛顏色選擇 -->
+                <div class="space-y-2">
+                    <p class="text-xs text-gray-400">選擇您的座駕顏色：</p>
+                    <div class="flex justify-center space-x-3" id="color-picker">
+                        <button class="w-8 h-8 rounded-full bg-rose-500 border-2 border-white ring-2 ring-rose-500/50 transform scale-110" data-color="#f43f5e"></button>
+                        <button class="w-8 h-8 rounded-full bg-cyan-400 border border-transparent hover:border-white" data-color="#22d3ee"></button>
+                        <button class="w-8 h-8 rounded-full bg-amber-400 border border-transparent hover:border-white" data-color="#fbbf24"></button>
+                        <button class="w-8 h-8 rounded-full bg-purple-500 border border-transparent hover:border-white" data-color="#a855f7"></button>
+                    </div>
+                </div>
+
+                <!-- 音效切換 -->
+                <div class="flex justify-center items-center space-x-2">
+                    <button id="sound-btn" class="flex items-center space-x-2 bg-slate-900 hover:bg-slate-800 px-3 py-1.5 rounded-lg border border-slate-800 text-xs text-gray-300">
+                        <span id="sound-icon">🔊</span>
+                        <span id="sound-text">音效：開啟</span>
+                    </button>
+                </div>
+
+                <!-- 開始按鈕 -->
+                <button id="start-btn" class="w-full max-w-xs mx-auto bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white font-bold py-3 px-6 rounded-xl transition-all transform active:scale-95 shadow-lg shadow-indigo-500/30 text-lg tracking-wide">
+                    引擎發動！開始遊戲
+                </button>
+            </div>
+
+            <!-- 底部版權 & 最高分紀錄 -->
+            <div class="text-center text-xs text-gray-500 space-y-1">
+                <p>歷史最高分: <span id="highscore-display" class="font-bold text-gray-300">0</span></p>
+                <p>© 2026 極速飆鋒. All Rights Reserved.</p>
+            </div>
+        </div>
+
+        <!-- 遊戲結束畫面 -->
+        <div id="gameover-screen" class="hidden absolute inset-0 bg-black/90 flex flex-col justify-center items-center p-6 z-20">
+            <div class="text-center space-y-6 max-w-xs w-full">
+                <h2 class="text-4xl font-black text-rose-500 tracking-wider animate-bounce">GAME OVER</h2>
+                <p class="text-gray-400 text-sm">你的賽車嚴重受損無法繼續行駛！</p>
+                
+                <div class="bg-gray-900 border border-gray-800 p-4 rounded-xl space-y-3">
+                    <div>
+                        <span class="text-xs text-gray-400 block">最終分數</span>
+                        <span id="final-score" class="text-3xl font-black text-white retro-font">0</span>
+                    </div>
+                    <div class="border-t border-gray-800 pt-2 flex justify-between text-xs text-gray-400">
+                        <span>行駛距離: <span id="final-distance" class="text-white font-bold">0m</span></span>
+                        <span>收集金幣: <span id="final-coins" class="text-yellow-400 font-bold">0</span></span>
+                    </div>
+                </div>
+
+                <div class="space-y-2">
+                    <button id="restart-btn" class="w-full bg-gradient-to-r from-rose-500 to-orange-500 hover:from-rose-400 hover:to-orange-400 text-white font-bold py-3 px-6 rounded-xl transition-all transform active:scale-95 shadow-lg shadow-rose-500/20">
+                        重新挑戰
+                    </button>
+                    <button id="back-to-menu-btn" class="w-full bg-slate-800 hover:bg-slate-700 text-gray-300 font-bold py-2.5 px-6 rounded-xl transition-all text-sm">
+                        返回主選單
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 手機專用觸控控制按鈕 -->
+        <div class="absolute bottom-6 left-0 w-full px-6 flex justify-between items-center z-10 md:hidden pointer-events-none">
+            <!-- 向左轉按鈕 -->
+            <button id="btn-left" class="w-16 h-16 rounded-full bg-white/10 active:bg-cyan-500/30 backdrop-blur-md border border-white/20 flex items-center justify-center text-white text-3xl font-bold transition-all transform active:scale-90 pointer-events-auto select-none">
+                ←
+            </button>
+            <!-- 向右轉按鈕 -->
+            <button id="btn-right" class="w-16 h-16 rounded-full bg-white/10 active:bg-cyan-500/30 backdrop-blur-md border border-white/20 flex items-center justify-center text-white text-3xl font-bold transition-all transform active:scale-90 pointer-events-auto select-none">
+                →
+            </button>
+        </div>
+
+        <!-- 電腦版快捷鍵提示 -->
+        <div class="absolute bottom-2 left-0 w-full text-center text-[10px] text-gray-500 pointer-events-none hidden md:block">
+            使用鍵盤 ← / → 或 A / D 鍵控制左右移動
+        </div>
+
+    </div>
+
+    <script>
+        // --- 遊戲初始化與常數設定 ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // 音效系統 (Web Audio API)
+        let audioCtx = null;
+        let isSoundEnabled = true;
+
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+        }
+
+        // 撥放合成音效
+        function playSound(type) {
+            if (!isSoundEnabled) return;
+            initAudio();
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            const now = audioCtx.currentTime;
+
+            if (type === 'coin') {
+                // 金幣音效 (叮咚高音)
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(587.33, now); // D5
+                osc.frequency.setValueAtTime(880, now + 0.08); // A5
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+                osc.start(now);
+                osc.stop(now + 0.3);
+            } else if (type === 'shield' || type === 'heal') {
+                // 道具音效 (上升頻率)
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(300, now);
+                osc.frequency.exponentialRampToValueAtTime(1200, now + 0.4);
+                gain.gain.setValueAtTime(0.15, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.4);
+                osc.start(now);
+                osc.stop(now + 0.4);
+            } else if (type === 'crash') {
+                // 碰撞爆炸音效 (噪音下降)
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(180, now);
+                osc.frequency.linearRampToValueAtTime(40, now + 0.5);
+                gain.gain.setValueAtTime(0.3, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.6);
+                osc.start(now);
+                osc.stop(now + 0.6);
+            } else if (type === 'gameover') {
+                // 失敗音效
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(300, now);
+                osc.frequency.linearRampToValueAtTime(100, now + 0.8);
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 1.0);
+                osc.start(now);
+                osc.stop(now + 1.0);
+            }
+        }
+
+        // 遊戲核心變數
+        let gameState = 'START_MENU'; // START_MENU, PLAYING, GAME_OVER
+        let score = 0;
+        let distance = 0;
+        let coinsCollected = 0;
+        let speed = 0;
+        let targetSpeed = 120; // 目標基本時速 (KM/H)
+        let playerHP = 100;
+        let playerColor = '#f43f5e'; // 預設紅色
+
+        // 玩家車輛狀態
+        const player = {
+            x: 0, // 由畫布大小初始化
+            y: 0,
+            width: 44,
+            height: 75,
+            speedX: 0,
+            maxSpeedX: 7,
+            friction: 0.85,
+            angle: 0,
+            targetAngle: 0,
+            shieldTime: 0 // 護盾剩餘幀數
+        };
+
+        // 按鍵與控制輸入狀態
+        const keys = {
+            left: false,
+            right: false
+        };
+
+        // 遊戲元素陣列
+        let obstacles = [];
+        let collectibles = [];
+        let particles = [];
+        let roadOffset = 0; // 用於道路滾動背景
+
+        // 難度控制
+        let difficultyMultiplier = 1;
+        let obstacleSpawnTimer = 0;
+        let collectibleSpawnTimer = 0;
+
+        // 車道設定
+        const LANE_COUNT = 3;
+        let laneWidth = 0;
+        let roadWidth = 0;
+        let roadStartX = 0;
+
+        // 畫布自適應縮放
+        function resizeCanvas() {
+            // 獲取容器尺寸並設置畫布高寬
+            const container = canvas.parentElement;
+            canvas.width = container.clientWidth;
+            canvas.height = container.clientHeight;
+
+            // 重新計算路寬
+            roadWidth = canvas.width * 0.82; 
+            roadStartX = (canvas.width - roadWidth) / 2;
+            laneWidth = roadWidth / LANE_COUNT;
+
+            // 重置玩家初始 Y 座標
+            player.y = canvas.height * 0.78;
+            if (gameState === 'START_MENU') {
+                player.x = canvas.width / 2;
+            }
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // --- 音效開關按鈕 ---
+        const soundBtn = document.getElementById('sound-btn');
+        const soundIcon = document.getElementById('sound-icon');
+        const soundText = document.getElementById('sound-text');
+        soundBtn.addEventListener('click', () => {
+            isSoundEnabled = !isSoundEnabled;
+            if (isSoundEnabled) {
+                soundIcon.textContent = '🔊';
+                soundText.textContent = '音效：開啟';
+            } else {
+                soundIcon.textContent = '🔇';
+                soundText.textContent = '音效：關閉';
+            }
+        });
+
+        // --- 車輛顏色選擇監聽 ---
+        const colorButtons = document.querySelectorAll('#color-picker button');
+        colorButtons.forEach(btn => {
+            btn.addEventListener('click', () => {
+                colorButtons.forEach(b => {
+                    b.classList.remove('scale-110', 'ring-2', 'ring-rose-500/50', 'border-white');
+                    b.classList.add('border-transparent');
+                });
+                btn.classList.add('scale-110', 'ring-2', 'ring-rose-500/50', 'border-white');
+                btn.classList.remove('border-transparent');
+                playerColor = btn.getAttribute('data-color');
+            });
+        });
+
+        // --- 核心鍵盤與觸控事件綁定 ---
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = true;
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = true;
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = false;
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = false;
+        });
+
+        // 觸控按鈕設定
+        const btnLeft = document.getElementById('btn-left');
+        const btnRight = document.getElementById('btn-right');
+
+        btnLeft.addEventListener('touchstart', (e) => { e.preventDefault(); keys.left = true; });
+        btnLeft.addEventListener('touchend', () => { keys.left = false; });
+        btnRight.addEventListener('touchstart', (e) => { e.preventDefault(); keys.right = true; });
+        btnRight.addEventListener('touchend', () => { keys.right = false; });
+
+        // 滑鼠/觸控板備用點擊 (防止移動端瀏覽器手勢干擾)
+        btnLeft.addEventListener('mousedown', () => { keys.left = true; });
+        btnLeft.addEventListener('mouseup', () => { keys.left = false; });
+        btnRight.addEventListener('mousedown', () => { keys.right = true; });
+        btnRight.addEventListener('mouseup', () => { keys.right = false; });
+
+        // --- 遊戲邏輯與繪製函數 ---
+
+        // 產生爆炸碎片/煙霧粒子
+        function createParticles(x, y, color, count = 10) {
+            for (let i = 0; i < count; i++) {
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: (Math.random() - 0.5) * 8,
+                    vy: (Math.random() - 0.5) * 8 - (speed / 20), // 隨風往後飄移
+                    radius: Math.random() * 4 + 2,
+                    color: color,
+                    alpha: 1,
+                    decay: Math.random() * 0.03 + 0.01
+                });
+            }
+        }
+
+        // 繪製粒子
+        function updateAndDrawParticles() {
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.alpha -= p.decay;
+
+                if (p.alpha <= 0) {
+                    particles.splice(i, 1);
+                    continue;
+                }
+
+                ctx.save();
+                ctx.globalAlpha = p.alpha;
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        // 繪製車輛 (用於玩家與對手，具備高品質擬真漸層)
+        function drawCar(x, y, color, width, height, isPlayer = false, turnAngle = 0) {
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(turnAngle);
+
+            // 1. 車身陰影
+            ctx.fillStyle = 'rgba(0,0,0,0.4)';
+            ctx.fillRect(-width / 2 + 4, -height / 2 + 6, width, height);
+
+            // 2. 四個輪胎
+            ctx.fillStyle = '#1e293b';
+            const wheelW = 8;
+            const wheelH = 16;
+            // 左前、右前、左後、右後
+            ctx.fillRect(-width / 2 - 2, -height / 2 + 10, wheelW, wheelH);
+            ctx.fillRect(width / 2 - wheelW + 2, -height / 2 + 10, wheelW, wheelH);
+            ctx.fillRect(-width / 2 - 2, height / 2 - 24, wheelW, wheelH);
+            ctx.fillRect(width / 2 - wheelW + 2, height / 2 - 24, wheelW, wheelH);
+
+            // 3. 主要底盤/尾翼
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.moveTo(-width / 2 + 4, height / 2);
+            ctx.lineTo(-width / 2, height / 2 - 10);
+            ctx.lineTo(-width / 2, -height / 2 + 15);
+            ctx.lineTo(0, -height / 2);
+            ctx.lineTo(width / 2, -height / 2 + 15);
+            ctx.lineTo(width / 2, height / 2 - 10);
+            ctx.lineTo(width / 2 - 4, height / 2);
+            ctx.closePath();
+            ctx.fill();
+
+            // 4. 車身中央漸層與線條 (流線運動質感)
+            const bodyGrad = ctx.createLinearGradient(0, -height / 2, 0, height / 2);
+            bodyGrad.addColorStop(0, '#ffffff');
+            bodyGrad.addColorStop(0.3, color);
+            bodyGrad.addColorStop(1, '#000000');
+            ctx.fillStyle = bodyGrad;
+            ctx.beginPath();
+            ctx.moveTo(-width / 4, height / 2 - 5);
+            ctx.lineTo(-width / 4, -height / 2 + 12);
+            ctx.lineTo(0, -height / 2 + 5);
+            ctx.lineTo(width / 4, -height / 2 + 12);
+            ctx.lineTo(width / 4, height / 2 - 5);
+            ctx.closePath();
+            ctx.fill();
+
+            // 5. 駕駛艙/擋風玻璃
+            ctx.fillStyle = '#0f172a';
+            ctx.beginPath();
+            ctx.moveTo(-width / 5, -5);
+            ctx.lineTo(width / 5, -5);
+            ctx.lineTo(width / 6, 15);
+            ctx.lineTo(-width / 6, 15);
+            ctx.closePath();
+            ctx.fill();
+
+            // 擋風玻璃高光
+            ctx.fillStyle = 'rgba(255,255,255,0.6)';
+            ctx.beginPath();
+            ctx.moveTo(-width / 6, -3);
+            ctx.lineTo(0, -3);
+            ctx.lineTo(-width / 10, 12);
+            ctx.closePath();
+            ctx.fill();
+
+            // 6. 前大燈
+            ctx.fillStyle = '#fef08a'; // 亮黃色
+            ctx.fillRect(-width / 2 + 4, -height / 2 + 12, 6, 4);
+            ctx.fillRect(width / 2 - 10, -height / 2 + 12, 6, 4);
+
+            // 7. 後尾燈 (剎車燈)
+            ctx.fillStyle = isPlayer && (keys.left || keys.right) ? '#f43f5e' : '#ef4444'; 
+            ctx.fillRect(-width / 2 + 6, height / 2 - 6, 6, 3);
+            ctx.fillRect(width / 2 - 12, height / 2 - 6, 6, 3);
+
+            // 8. 尾翼
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(-width / 2 - 2, height / 2 - 4, width + 4, 4);
+
+            // 如果玩家擁有護盾，繪製酷炫護盾光圈
+            if (isPlayer && player.shieldTime > 0) {
+                ctx.strokeStyle = '#22d3ee';
+                ctx.lineWidth = 3;
+                ctx.globalAlpha = 0.5 + Math.sin(Date.now() / 50) * 0.3; // 呼吸燈光圈效果
+                ctx.beginPath();
+                ctx.arc(0, 0, height / 1.5, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            ctx.restore();
+        }
+
+        // 道路及環境背景繪製 (擬真滾動與透視感)
+        function drawRoad() {
+            // 兩側草地
+            ctx.fillStyle = '#0f172a'; // 暗黑星空綠背景
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // 漸層草地邊線 (霓虹路肩)
+            ctx.fillStyle = '#111827';
+            ctx.fillRect(roadStartX - 15, 0, 15, canvas.height);
+            ctx.fillRect(roadStartX + roadWidth, 0, 15, canvas.height);
+
+            // 主要瀝青路面
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(roadStartX, 0, roadWidth, canvas.height);
+
+            // 路肩紅白警告石膊 (滾動動畫)
+            const stripeHeight = 60;
+            const stripeSpeed = speed * 0.15;
+            roadOffset = (roadOffset + stripeSpeed) % (stripeHeight * 2);
+
+            for (let y = -stripeHeight * 2; y < canvas.height + stripeHeight * 2; y += stripeHeight * 2) {
+                const drawY = y + roadOffset;
+                ctx.fillStyle = '#ef4444'; // 紅色
+                ctx.fillRect(roadStartX - 8, drawY, 8, stripeHeight);
+                ctx.fillRect(roadStartX + roadWidth, drawY, 8, stripeHeight);
+
+                ctx.fillStyle = '#f8fafc'; // 白色
+                ctx.fillRect(roadStartX - 8, drawY + stripeHeight, 8, stripeHeight);
+                ctx.fillRect(roadStartX + roadWidth, drawY + stripeHeight, 8, stripeHeight);
+            }
+
+            // 車道分界虛線
+            ctx.strokeStyle = '#64748b';
+            ctx.lineWidth = 4;
+            ctx.setLineDash([40, 40]); // 40px實線，40px虛線
+            ctx.lineDashOffset = -roadOffset * 1.5;
+
+            for (let i = 1; i < LANE_COUNT; i++) {
+                const laneX = roadStartX + i * laneWidth;
+                ctx.beginPath();
+                ctx.moveTo(laneX, 0);
+                ctx.lineTo(laneX, canvas.height);
+                ctx.stroke();
+            }
+            ctx.setLineDash([]); // 重設虛線設定
+        }
+
+        // 產生障礙對手車輛
+        function spawnObstacle() {
+            const lane = Math.floor(Math.random() * LANE_COUNT);
+            const obstacleWidth = 44;
+            const obstacleHeight = 75;
+            // 將障礙物均勻放置在車道中心
+            const x = roadStartX + (lane * laneWidth) + (laneWidth / 2);
+            const y = -obstacleHeight - 50;
+
+            // 隨機選取對手車的顏色
+            const colors = ['#a855f7', '#fbbf24', '#f97316', '#3b82f6', '#10b981'];
+            const color = colors[Math.floor(Math.random() * colors.length)];
+
+            // 隨機障礙車的速度
+            const obstacleSpeed = (Math.random() * 2 + 3) * difficultyMultiplier;
+
+            obstacles.push({
+                x,
+                y,
+                width: obstacleWidth,
+                height: obstacleHeight,
+                color,
+                speed: obstacleSpeed,
+                lane: lane,
+                laneSwitchTimer: Math.random() * 200 + 100, // 隨機AI變換車道功能
+                targetX: x
+            });
+        }
+
+        // 產生收集品 (金幣、生命包、護盾)
+        function spawnCollectible() {
+            const lane = Math.floor(Math.random() * LANE_COUNT);
+            const size = 26;
+            const x = roadStartX + (lane * laneWidth) + (laneWidth / 2);
+            const y = -size - 50;
+
+            // 決定產生物品種類
+            const rand = Math.random();
+            let type = 'coin'; // 預設金幣
+            let color = '#f59e0b'; // 黃金色
+
+            if (rand > 0.85) {
+                type = 'shield';
+                color = '#06b6d4'; // 冰藍色
+            } else if (rand > 0.70) {
+                type = 'heal';
+                color = '#10b981'; // 翡翠綠
+            }
+
+            collectibles.push({ x, y, size, type, color });
+        }
+
+        // 更新與繪製障礙車
+        function updateAndDrawObstacles() {
+            for (let i = obstacles.length - 1; i >= 0; i--) {
+                const obs = obstacles[i];
+                
+                // 相對速度往下前進
+                obs.y += obs.speed + (speed * 0.05);
+
+                // AI行為：隨機變換車道增加挑戰性
+                obs.laneSwitchTimer--;
+                if (obs.laneSwitchTimer <= 0) {
+                    obs.laneSwitchTimer = Math.random() * 300 + 150;
+                    // 有機會往左或往右換車道
+                    const dir = Math.random() < 0.5 ? -1 : 1;
+                    const newLane = obs.lane + dir;
+                    if (newLane >= 0 && newLane < LANE_COUNT) {
+                        obs.lane = newLane;
+                        obs.targetX = roadStartX + (newLane * laneWidth) + (laneWidth / 2);
+                    }
+                }
+
+                // 橫向車道平滑移動動畫
+                obs.x += (obs.targetX - obs.x) * 0.05;
+
+                // 移除超出螢幕的車輛
+                if (obs.y > canvas.height + obs.height) {
+                    obstacles.splice(i, 1);
+                    // 順利閃過車輛可加分
+                    score += 50;
+                    continue;
+                }
+
+                // 繪製
+                const turnAngle = (obs.targetX - obs.x) * 0.02;
+                drawCar(obs.x, obs.y, obs.color, obs.width, obs.height, false, turnAngle);
+            }
+        }
+
+        // 更新與繪製收集品 (旋轉發光的3D視覺效果)
+        function updateAndDrawCollectibles() {
+            const pulse = 1 + Math.sin(Date.now() / 150) * 0.15; // 呼吸縮放效果
+
+            for (let i = collectibles.length - 1; i >= 0; i--) {
+                const item = collectibles[i];
+                item.y += 4 + (speed * 0.05); // 隨車速滾動
+
+                if (item.y > canvas.height + item.size) {
+                    collectibles.splice(i, 1);
+                    continue;
+                }
+
+                ctx.save();
+                ctx.translate(item.x, item.y);
+
+                // 外發光特效
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = item.color;
+
+                if (item.type === 'coin') {
+                    // 金幣 (旋轉橢圓)
+                    ctx.fillStyle = item.color;
+                    ctx.strokeStyle = '#fff';
+                    ctx.lineWidth = 1.5;
+                    ctx.beginPath();
+                    ctx.ellipse(0, 0, (item.size / 2) * pulse, item.size / 2, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.stroke();
+
+                    // 金幣內圈細節
+                    ctx.fillStyle = '#d97706';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, item.size / 4, 0, Math.PI * 2);
+                    ctx.fill();
+                } else if (item.type === 'shield') {
+                    // 護盾 (盾牌造型)
+                    ctx.fillStyle = item.color;
+                    ctx.strokeStyle = '#fff';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(0, -item.size / 2);
+                    ctx.lineTo(item.size / 2, -item.size / 4);
+                    ctx.lineTo(item.size / 3, item.size / 3);
+                    ctx.lineTo(0, item.size / 2);
+                    ctx.lineTo(-item.size / 3, item.size / 3);
+                    ctx.lineTo(-item.size / 2, -item.size / 4);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.stroke();
+                } else if (item.type === 'heal') {
+                    // 急救包 (十字架造型)
+                    ctx.fillStyle = '#ffffff';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, item.size / 1.8, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = item.color;
+                    // 繪製紅十字
+                    const w = item.size / 2.5;
+                    const h = item.size / 7;
+                    ctx.fillRect(-w / 2, -h / 2, w, h);
+                    ctx.fillRect(-h / 2, -w / 2, h, w);
+                }
+
+                ctx.restore();
+            }
+        }
+
+        // 碰撞檢測 (AABB 盒狀物理碰撞與無敵時間計算)
+        function checkCollisions() {
+            // 1. 與對手車的碰撞
+            for (let i = obstacles.length - 1; i >= 0; i--) {
+                const obs = obstacles[i];
+                
+                // 計算 AABB 碰撞範圍
+                if (
+                    player.x - player.width / 2 < obs.x + obs.width / 2 &&
+                    player.x + player.width / 2 > obs.x - obs.width / 2 &&
+                    player.y - player.height / 2 < obs.y + obs.height / 2 &&
+                    player.y + player.height / 2 > obs.y - obs.height / 2
+                ) {
+                    // 碰撞發生！
+                    createParticles(obs.x, obs.y, '#f59e0b', 15);
+                    createParticles(player.x, player.y, '#ef4444', 15);
+                    obstacles.splice(i, 1);
+
+                    if (player.shieldTime > 0) {
+                        // 護盾防禦
+                        playSound('shield');
+                        score += 100; // 撞毀敵車加分
+                    } else {
+                        // 扣血並降低時速
+                        playSound('crash');
+                        playerHP -= 25;
+                        speed = Math.max(30, speed - 50);
+                        if (playerHP < 0) playerHP = 0;
+                        updateHPBar();
+
+                        if (playerHP <= 0) {
+                            gameOver();
+                        }
+                    }
+                }
+            }
+
+            // 2. 與收集品的碰撞
+            for (let i = collectibles.length - 1; i >= 0; i--) {
+                const item = collectibles[i];
+
+                const dist = Math.hypot(player.x - item.x, player.y - item.y);
+                if (dist < (player.width / 1.5 + item.size / 2)) {
+                    // 成功收集！
+                    collectibles.splice(i, 1);
+
+                    if (item.type === 'coin') {
+                        playSound('coin');
+                        coinsCollected++;
+                        score += 200;
+                        createParticles(item.x, item.y, '#fbbf24', 8);
+                    } else if (item.type === 'shield') {
+                        playSound('shield');
+                        player.shieldTime = 300; // 300幀護盾無敵時間 (約5秒)
+                        document.getElementById('shield-indicator').classList.remove('hidden');
+                        createParticles(item.x, item.y, '#22d3ee', 12);
+                    } else if (item.type === 'heal') {
+                        playSound('heal');
+                        playerHP = Math.min(100, playerHP + 20);
+                        updateHPBar();
+                        createParticles(item.x, item.y, '#10b981', 12);
+                    }
+                }
+            }
+        }
+
+        // 更新生命值條 UI 狀態
+        function updateHPBar() {
+            const bar = document.getElementById('hp-bar');
+            bar.style.width = `${playerHP}%`;
+
+            // 根據血量狀態改變顏色
+            if (playerHP > 50) {
+                bar.className = 'h-full bg-emerald-500 transition-all duration-100';
+            } else if (playerHP > 25) {
+                bar.className = 'h-full bg-amber-500 transition-all duration-100';
+            } else {
+                bar.className = 'h-full bg-rose-600 transition-all duration-100 animate-pulse';
+            }
+        }
+
+        // --- 遊戲狀態管理 ---
+
+        // 開始遊戲
+        function startGame() {
+            // 初始化狀態
+            score = 0;
+            distance = 0;
+            coinsCollected = 0;
+            playerHP = 100;
+            speed = 0;
+            targetSpeed = 120;
+            difficultyMultiplier = 1;
+            obstacles = [];
+            collectibles = [];
+            particles = [];
+            player.shieldTime = 0;
+            player.x = canvas.width / 2;
+            player.speedX = 0;
+            
+            updateHPBar();
+            document.getElementById('shield-indicator').classList.add('hidden');
+            
+            // 切換UI畫面
+            document.getElementById('start-screen').classList.add('opacity-0');
+            setTimeout(() => {
+                document.getElementById('start-screen').classList.add('hidden');
+            }, 300);
+            document.getElementById('gameover-screen').classList.add('hidden');
+
+            gameState = 'PLAYING';
+            playSound('heal');
+        }
+
+        // 結束遊戲
+        function gameOver() {
+            gameState = 'GAME_OVER';
+            playSound('gameover');
+
+            // 儲存並更新歷史最高分
+            const highscore = localStorage.getItem('high_score') || 0;
+            if (score > highscore) {
+                localStorage.setItem('high_score', score);
+                document.getElementById('highscore-display').textContent = score;
+            }
+
+            // 更新結算數值顯示
+            document.getElementById('final-score').textContent = score;
+            document.getElementById('final-distance').textContent = `${Math.floor(distance)}m`;
+            document.getElementById('final-coins').textContent = coinsCollected;
+
+            // 顯示結算彈窗
+            document.getElementById('gameover-screen').classList.remove('hidden');
+        }
+
+        // 載入最高分數
+        const savedHighScore = localStorage.getItem('high_score') || 0;
+        document.getElementById('highscore-display').textContent = savedHighScore;
+
+        // 綁定 UI 按鈕監聽事件
+        document.getElementById('start-btn').addEventListener('click', startGame);
+        document.getElementById('restart-btn').addEventListener('click', startGame);
+        document.getElementById('back-to-menu-btn').addEventListener('click', () => {
+            document.getElementById('gameover-screen').classList.add('hidden');
+            document.getElementById('start-screen').classList.remove('hidden');
+            setTimeout(() => {
+                document.getElementById('start-screen').classList.remove('opacity-0');
+            }, 50);
+            gameState = 'START_MENU';
+        });
+
+        // --- 主遊戲循環 (Game Loop) ---
+        function gameLoop() {
+            // 清理畫布
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 無論何種狀態，皆繪製道路滾動
+            drawRoad();
+
+            if (gameState === 'PLAYING') {
+                // 1. 逐步提升玩家速度到設定目標
+                if (speed < targetSpeed) {
+                    speed += 1.5;
+                } else if (speed > targetSpeed) {
+                    speed -= 0.5;
+                }
+
+                // 2. 累計距離與難度加深
+                distance += speed * 0.01;
+                score += Math.floor(speed * 0.02); // 保持高速能獲得更高加分
+                
+                // 動態增加難度因子
+                difficultyMultiplier = 1 + (distance / 500); 
+                targetSpeed = 120 + (distance * 0.05); // 車速越來越快
+
+                // 3. 更新護盾計時器
+                if (player.shieldTime > 0) {
+                    player.shieldTime--;
+                    if (player.shieldTime <= 0) {
+                        document.getElementById('shield-indicator').classList.add('hidden');
+                    }
+                }
+
+                // 4. 玩家操作與物理運動
+                if (keys.left) {
+                    player.speedX -= 0.8;
+                    player.targetAngle = -0.15; // 轉向傾斜視覺效果
+                } else if (keys.right) {
+                    player.speedX += 0.8;
+                    player.targetAngle = 0.15;
+                } else {
+                    player.targetAngle = 0;
+                }
+
+                // 摩擦力阻尼與車身傾斜過渡
+                player.speedX *= player.friction;
+                player.x += player.speedX;
+                player.angle += (player.targetAngle - player.angle) * 0.25;
+
+                // 防止車輛衝出道路外邊線
+                const leftBoundary = roadStartX + player.width / 2;
+                const rightBoundary = roadStartX + roadWidth - player.width / 2;
+                if (player.x < leftBoundary) {
+                    player.x = leftBoundary;
+                    player.speedX = 0;
+                }
+                if (player.x > rightBoundary) {
+                    player.x = rightBoundary;
+                    player.speedX = 0;
+                }
+
+                // 5. 隨機生成障礙物 (依據難度係數縮短冷卻間隔)
+                obstacleSpawnTimer--;
+                if (obstacleSpawnTimer <= 0) {
+                    spawnObstacle();
+                    obstacleSpawnTimer = Math.max(45, 110 - (difficultyMultiplier * 10)); // 難度越高生成越密
+                }
+
+                // 6. 隨機生成收集品
+                collectibleSpawnTimer--;
+                if (collectibleSpawnTimer <= 0) {
+                    spawnCollectible();
+                    collectibleSpawnTimer = Math.random() * 150 + 100;
+                }
+
+                // 7. 更新並繪製所有個體
+                updateAndDrawObstacles();
+                updateAndDrawCollectibles();
+                checkCollisions();
+
+                // 繪製玩家賽車
+                drawCar(player.x, player.y, playerColor, player.width, player.height, true, player.angle);
+
+                // 8. 即時更新頂部 HUD 資訊
+                document.getElementById('score-display').textContent = String(score).padStart(5, '0');
+                document.getElementById('speed-display').textContent = Math.floor(speed);
+
+            } else if (gameState === 'START_MENU') {
+                // 靜態展示玩家選定的車輛
+                drawCar(player.x, player.y, playerColor, player.width, player.height, true, 0);
+            }
+
+            // 更新爆炸與煙霧等粒子特效 (不受主狀態影響)
+            updateAndDrawParticles();
+
+            // 下一幀
+            requestAnimationFrame(gameLoop);
+        }
+
+        // 啟動主迴圈
+        requestAnimationFrame(gameLoop);
+    </script>
+</body>
+</html>
